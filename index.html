@@ -1837,7 +1837,7 @@
       }
     }
 
-    function applyDaemonStatus(data, sampleTime = performance.now()) {
+    function applyDaemonStatus(data, sampleTime = performance.now(), reqStart = sampleTime) {
       const recentlyDragged = (performance.now() - state.lastConfigPushTs) < 300;
       if (!recentlyDragged) {
         if (typeof data.engineRunning === 'boolean') state.engineRunning = data.engineRunning;
@@ -1851,12 +1851,22 @@
         if (typeof data.autoStart === 'boolean') state.autoStart = data.autoStart;
       }
       if (typeof data.remainingLockMs === 'number') {
+        const now = performance.now();
         const running = typeof data.engineRunning === 'boolean' ? data.engineRunning : state.engineRunning;
         const armed = typeof data.masterEnabled === 'boolean' ? data.masterEnabled : state.masterEnabled;
-        if (running && armed && data.remainingLockMs > 0) {
-          state.lockEndClientTs = sampleTime + data.remainingLockMs;
-          state.remainingLockMs = Math.max(0, Math.round(state.lockEndClientTs - performance.now()));
-        } else if ((performance.now() - state.lastBrowserKeyTs) >= 80) {
+        const isStaleRelativeToKey = reqStart < state.lastBrowserKeyTs;
+        if (!running || !armed) {
+          state.lockEndClientTs = 0;
+          state.remainingLockMs = 0;
+        } else if (data.remainingLockMs > 0) {
+          const daemonEndTs = sampleTime + data.remainingLockMs;
+          if (isStaleRelativeToKey) {
+            state.lockEndClientTs = Math.max(state.lockEndClientTs, daemonEndTs);
+          } else if (daemonEndTs > state.lockEndClientTs || Math.abs(daemonEndTs - state.lockEndClientTs) > 25) {
+            state.lockEndClientTs = daemonEndTs;
+          }
+          state.remainingLockMs = Math.max(0, Math.round(state.lockEndClientTs - now));
+        } else if (!isStaleRelativeToKey && (now - state.lastBrowserKeyTs) >= 250) {
           state.lockEndClientTs = 0;
           state.remainingLockMs = 0;
         }
@@ -1886,7 +1896,7 @@
             if (wasOffline || !state.presetsSyncedFromDaemon) {
               await syncPresetsFromDaemon();
             }
-            applyDaemonStatus(data, reqStart + (reqEnd - reqStart) * 0.5);
+            applyDaemonStatus(data, reqStart + (reqEnd - reqStart) * 0.5, reqStart);
           } else {
             consecutiveFailures++;
             if (consecutiveFailures >= 2) {
@@ -2055,6 +2065,7 @@
       if (state.online) {
         state.lastBrowserKeyTs = now;
         state.lockEndClientTs = Math.max(state.lockEndClientTs, now + state.cooldownMs);
+        state.remainingLockMs = Math.max(0, Math.round(state.lockEndClientTs - now));
       } else {
         state.simLastKeyTs = now;
       }
