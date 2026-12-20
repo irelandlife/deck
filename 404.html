@@ -1,0 +1,2377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Robert Ireland — Spatial Hardware Control Deck</title>
+  <style>
+    :root {
+      --bg: #070a10;
+      --panel: rgba(12, 17, 27, 0.78);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --crimson: #ff2a55;
+      --amber: #f59e0b;
+      --cyan: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #111927 0%, #06090f 75%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: default;
+    }
+
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-card {
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-title {
+      font-family: 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      line-height: 1.1;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+      letter-spacing: 0.04em;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(15, 23, 42, 0.9);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+
+    .status-pill.online .status-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    .status-pill.standby .status-dot {
+      background: var(--crimson);
+      box-shadow: 0 0 10px var(--crimson);
+    }
+
+    .license-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--muted);
+    }
+
+    .license-pill.pro {
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+      background: rgba(6, 78, 59, 0.28);
+    }
+
+    .license-pill.dev {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+      background: rgba(12, 74, 110, 0.28);
+    }
+
+    .license-pill.unlicensed {
+      border-color: rgba(255, 42, 85, 0.55);
+      color: #fda4af;
+      background: rgba(136, 19, 55, 0.3);
+    }
+
+    .hud-btn.support {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    .hud-btn.support:hover {
+      border-color: rgba(245, 158, 11, 0.85);
+      background: rgba(120, 53, 15, 0.32);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 40;
+      pointer-events: auto;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .support-modal {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(11, 17, 29, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .support-modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .support-modal h2 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .support-modal p {
+      margin: 0 0 14px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .support-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .support-link-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .support-link-btn:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(30, 41, 59, 0.95);
+    }
+
+    .support-link-btn.primary {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(120, 53, 15, 0.28);
+      color: #fde68a;
+    }
+
+    .support-link-btn.primary:hover {
+      border-color: rgba(245, 158, 11, 0.9);
+      background: rgba(146, 64, 14, 0.36);
+    }
+
+    .support-link-sub {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .support-note {
+      margin-top: 12px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: rgba(120, 53, 15, 0.2);
+      color: #fcd34d;
+      font-size: 11px;
+      line-height: 1.45;
+      display: none;
+    }
+
+    .support-note.visible {
+      display: block;
+    }
+
+    .telemetry-grid {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .metric {
+      display: flex;
+      flex-direction: column;
+      min-width: 96px;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .metric-value.locked {
+      color: var(--crimson);
+      text-shadow: 0 0 12px rgba(255, 42, 85, 0.45);
+    }
+
+    .metric-value.armed {
+      color: var(--emerald);
+    }
+
+    .cooldown-bar-track {
+      width: 110px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      margin-top: 5px;
+      overflow: hidden;
+    }
+
+    .cooldown-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--crimson), #ff6b8b);
+    }
+
+    .hud-bottom {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .tooltip-card {
+      font-size: 12px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: 560px;
+    }
+
+    .tooltip-badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 3px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    }
+
+    .hud-btn:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: rgba(20, 29, 46, 0.9);
+    }
+
+    .hud-btn:active {
+      transform: translateY(1px);
+    }
+
+    .hud-btn.active {
+      border-color: rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+    }
+
+    .hud-btn.locked {
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fcd34d;
+      background: rgba(120, 53, 15, 0.28);
+    }
+
+    #sim-test-btn {
+      display: none;
+    }
+
+    #sim-test-btn.visible {
+      display: inline-flex;
+    }
+
+    @media (max-width: 900px) {
+      .hud-top {
+        flex-direction: column;
+      }
+      .telemetry-grid {
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-top">
+    <div class="hud-card">
+      <div class="brand-row">
+        <div>
+          <h1 class="brand-title">Robert Ireland</h1>
+          <div class="brand-sub">Spatial Input-Hook Control Deck &bull; 127.0.0.1:49152</div>
+        </div>
+        <div id="conn-pill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="conn-label">SIMULATED</span>
+        </div>
+        <div id="license-pill" class="license-pill" title="License status">DEMO</div>
+      </div>
+    </div>
+
+    <div class="hud-card telemetry-grid">
+      <div class="metric">
+        <span class="metric-label">Shield State</span>
+        <span id="hud-shield-state" class="metric-value armed">ARMED</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Cooldown Timer</span>
+        <span id="hud-timer" class="metric-value">0 / 500 ms</span>
+        <div class="cooldown-bar-track">
+          <div id="hud-timer-bar" class="cooldown-bar-fill"></div>
+        </div>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Blocked Events</span>
+        <span id="hud-blocked" class="metric-value">0</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Foreground App</span>
+        <span id="hud-app" class="metric-value">explorer.exe</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="hud-card tooltip-card">
+      <span id="hover-badge" class="tooltip-badge">DECK READY</span>
+      <span id="hover-text">Click levers &bull; Drag Cooldown Dial &bull; Click P1&ndash;P6 to load favorite or Hold &gt;0.5s to overwrite</span>
+    </div>
+
+    <div class="actions-row">
+      <button id="sim-test-btn" class="hud-btn" title="Simulate a keystroke cooldown while daemon is offline">Test Keystroke (Sim)</button>
+      <button id="support-btn" class="hud-btn support" title="Support development or suggest a feature">Support / Ideas</button>
+      <button id="audio-btn" class="hud-btn active">Audio: ON</button>
+      <button id="lock-cam-btn" class="hud-btn" title="Lock 3D camera so dragging the mouse won't rotate or pan the deck while testing typing + mouse drag" aria-pressed="false">Lock View</button>
+      <button id="reset-cam-btn" class="hud-btn">Reset Camera</button>
+    </div>
+  </div>
+
+  <div id="support-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="support-modal-title">
+    <div class="support-modal">
+      <div class="support-modal-head">
+        <h2 id="support-modal-title">Support &amp; Feature Ideas</h2>
+        <button id="support-close-btn" class="hud-btn" type="button" aria-label="Close">Close</button>
+      </div>
+      <p>Enjoying this app by <span style="font-family:'Segoe Script','Brush Script MT',cursive;color:#f8fafc;font-size:14px;">Robert Ireland</span>? Optional tips help fund code signing, updates, and new Windows features. Leave your feature idea in your tip note for <strong>priority review</strong>.</p>
+      <div class="support-actions">
+        <a id="support-donate-link" class="support-link-btn primary" href="#" target="_blank" rel="noopener noreferrer">
+          <span>Tip / Support on Ko-fi</span>
+          <span class="support-link-sub">Priority feature notes</span>
+        </a>
+        <a id="support-feature-link" class="support-link-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <span>Suggest a Feature</span>
+          <span class="support-link-sub">Supporters prioritized</span>
+        </a>
+      </div>
+      <div id="support-config-note" class="support-note">
+        Placeholder link not configured yet. Update <code>SUPPORT_URL</code> and <code>FEATURE_SUGGEST_URL</code> near the top of <code>web/index.html</code> with your Ko-fi or feedback form URL.
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const DAEMON_URL = 'http://127.0.0.1:49152';
+    // Replace these placeholders with your Ko-fi / feedback form links (never put bank or Zelle details here).
+    const SUPPORT_URL = 'https://ko-fi.com/robertgireland';
+    const FEATURE_SUGGEST_URL = 'https://ko-fi.com/robertgireland';
+    const MIN_COOLDOWN = 50;
+    const MAX_COOLDOWN = 3000;
+    const STEP_COOLDOWN = 25;
+    const HOLD_SAVE_MS = 550;
+    const PRESET_STORAGE_KEY = 'touchguard3d_presets_v1';
+    const PRESET_COLORS = ['#10b981', '#38bdf8', '#f59e0b', '#a78bfa', '#fb7185', '#f97316'];
+
+    function createDefaultPresets() {
+      return [
+        { id: 1, name: 'DEFAULT',  masterEnabled: true,  cooldownMs: 500,  blockMovement: true,  blockClicks: true, ignoreModifiers: true,  allowExternalMouse: true,  autoStart: false },
+        { id: 2, name: 'CODING',   masterEnabled: true,  cooldownMs: 350,  blockMovement: true,  blockClicks: true, ignoreModifiers: true,  allowExternalMouse: true,  autoStart: false },
+        { id: 3, name: 'STRICT',   masterEnabled: true,  cooldownMs: 1200, blockMovement: true,  blockClicks: true, ignoreModifiers: false, allowExternalMouse: true,  autoStart: false },
+        { id: 4, name: 'CLICKS',   masterEnabled: true,  cooldownMs: 600,  blockMovement: false, blockClicks: true, ignoreModifiers: true,  allowExternalMouse: true,  autoStart: false },
+        { id: 5, name: 'ALL MICE', masterEnabled: true,  cooldownMs: 800,  blockMovement: true,  blockClicks: true, ignoreModifiers: true,  allowExternalMouse: false, autoStart: false },
+        { id: 6, name: 'GAMING',   masterEnabled: false, cooldownMs: 250,  blockMovement: true,  blockClicks: true, ignoreModifiers: true,  allowExternalMouse: true,  autoStart: false }
+      ];
+    }
+
+    function loadLocalPresets() {
+      try {
+        const raw = localStorage.getItem(PRESET_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.presets) && parsed.presets.length === 6) {
+          return parsed;
+        }
+      } catch {}
+      return null;
+    }
+
+    function saveLocalPresets() {
+      try {
+        localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify({
+          activePreset: state.activePreset,
+          presets: state.presets
+        }));
+      } catch {}
+    }
+
+    // -------------------------------------------------------------------------
+    // Application State & Simulated Fallback
+    // -------------------------------------------------------------------------
+    const initialLocal = loadLocalPresets();
+    const initialPresets = initialLocal ? initialLocal.presets : createDefaultPresets();
+    const initialActivePreset = initialLocal ? Math.max(1, Math.min(6, Number(initialLocal.activePreset) || 1)) : 1;
+    const starterPreset = initialPresets[initialActivePreset - 1] || initialPresets[0];
+
+    const state = {
+      online: false,
+      engineRunning: true,
+      activePreset: initialActivePreset,
+      presets: initialPresets,
+      presetsSyncedFromDaemon: false,
+      masterEnabled: starterPreset.masterEnabled,
+      cooldownMs: starterPreset.cooldownMs,
+      remainingLockMs: 0,
+      lockEndClientTs: 0,
+      blockMovement: starterPreset.blockMovement,
+      blockClicks: starterPreset.blockClicks,
+      ignoreModifiers: starterPreset.ignoreModifiers,
+      allowExternalMouse: starterPreset.allowExternalMouse,
+      autoStart: Boolean(starterPreset.autoStart),
+      blockedEvents: 0,
+      activeApp: 'Robert Ireland',
+      licensed: null,
+      licenseReason: '',
+      licenseTier: '',
+      // Local simulated fallback & sync tracking
+      simLastKeyTs: 0,
+      lastBrowserKeyTs: 0,
+      lastConfigPushTs: 0,
+      guardOpen: false,
+      shutdownDepress: 0,
+      cameraLocked: false
+    };
+
+    // -------------------------------------------------------------------------
+    // Synthesized Web Audio API Mechanical Clicks & Detents
+    // -------------------------------------------------------------------------
+    class MechanicalAudio {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+
+      ensureContext() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      playSwitch(isOn) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // Sharp metallic snap
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isOn ? 1150 : 780, now);
+        osc.frequency.exponentialRampToValueAtTime(isOn ? 320 : 190, now + 0.045);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+
+        // Low chassis thud
+        const thud = ctx.createOscillator();
+        const thudGain = ctx.createGain();
+        thud.type = 'sine';
+        thud.frequency.setValueAtTime(140, now + 0.005);
+        thud.frequency.exponentialRampToValueAtTime(52, now + 0.06);
+        thudGain.gain.setValueAtTime(0.16, now + 0.005);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+        thud.connect(thudGain);
+        thudGain.connect(ctx.destination);
+        thud.start(now + 0.005);
+        thud.stop(now + 0.07);
+      }
+
+      playDetent(pitchRatio = 0.5) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const baseFreq = 620 + pitchRatio * 420;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.45, now + 0.018);
+
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.022);
+      }
+
+      playGuardFlip(open) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(open ? 1480 : 960, now);
+        osc.frequency.exponentialRampToValueAtTime(open ? 520 : 340, now + 0.035);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.045);
+      }
+
+      playShutdown() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.35);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      }
+
+      playPresetClick() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.exponentialRampToValueAtTime(340, now + 0.04);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+      }
+
+      playPresetSave() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        [784, 1175].forEach((freq, idx) => {
+          const t = now + idx * 0.075;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.14, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.12);
+        });
+      }
+    }
+
+    const sfx = new MechanicalAudio();
+
+    // -------------------------------------------------------------------------
+    // Three.js Scene, Renderer, Camera & Studio Lighting
+    // -------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x06090f);
+    scene.fog = new THREE.FogExp2(0x06090f, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    const defaultCamPos = new THREE.Vector3(0, 7.9, 9.4);
+    const defaultTarget = new THREE.Vector3(0, 0.25, 0.5);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(defaultTarget);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 5.5;
+    controls.maxDistance = 17;
+    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.minPolarAngle = 0.2;
+    controls.update();
+    controls.saveState();
+
+    // Studio Lighting
+    const hemiLight = new THREE.HemisphereLight(0xa5c8ff, 0x0b101b, 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
+    keyLight.position.set(5.5, 10.5, 6.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.camera.left = -7;
+    keyLight.shadow.camera.right = 7;
+    keyLight.shadow.camera.top = 7;
+    keyLight.shadow.camera.bottom = -7;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    rimLight.position.set(-7, 4.5, -6);
+    scene.add(rimLight);
+
+    const shieldPointLight = new THREE.PointLight(0x10b981, 2.5, 6.5, 1.8);
+    shieldPointLight.position.set(0, 1.35, 1.35);
+    scene.add(shieldPointLight);
+
+    // Subtle Studio Floor & Tech Grid
+    const floorGeo = new THREE.PlaneGeometry(60, 60);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x080c14,
+      roughness: 0.72,
+      metalness: 0.25
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.02;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const gridHelper = new THREE.GridHelper(32, 32, 0x1e293b, 0x0f172a);
+    gridHelper.position.y = -0.01;
+    scene.add(gridHelper);
+
+    // -------------------------------------------------------------------------
+    // Procedural Canvas Textures (Engraved Labels, OLED Dial Readout, Touchpad Grid)
+    // -------------------------------------------------------------------------
+    function createDynamicLabelPlane({ title, subtitle = '', width = 1.45, height = 0.42, accent = '#94a3b8', bright = true, titleFont = '700 34px "Segoe UI", sans-serif' }) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 148;
+      const ctx = canvas.getContext('2d');
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({ map: tex });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+      mesh.rotation.x = -Math.PI / 2;
+
+      let lastSub = null;
+      let lastAccent = null;
+      let lastBright = null;
+      let lastSubColor = null;
+
+      function update(nextSub, nextAccent = accent, nextBright = bright, subColor = null) {
+        if (nextSub === lastSub && nextAccent === lastAccent && nextBright === lastBright && subColor === lastSubColor) {
+          return;
+        }
+        lastSub = nextSub;
+        lastAccent = nextAccent;
+        lastBright = nextBright;
+        lastSubColor = subColor;
+
+        ctx.fillStyle = nextBright ? '#0c121e' : '#080c14';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = nextBright ? 'rgba(148, 163, 184, 0.34)' : 'rgba(100, 116, 139, 0.18)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+        ctx.fillStyle = nextBright ? nextAccent : '#334155';
+        ctx.fillRect(16, 22, 8, canvas.height - 44);
+
+        ctx.fillStyle = nextBright ? '#f8fafc' : '#94a3b8';
+        ctx.font = titleFont;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, 40, nextSub ? 50 : 74);
+
+        if (nextSub) {
+          ctx.fillStyle = subColor || (nextBright ? '#cbd5e1' : '#64748b');
+          ctx.font = '700 23px "Segoe UI", sans-serif';
+          ctx.fillText(nextSub, 40, 102);
+        }
+
+        tex.needsUpdate = true;
+      }
+
+      update(subtitle, accent, bright);
+      return { mesh, update };
+    }
+
+    function makeTouchpadTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 384;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#0b101b';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.10)';
+      ctx.lineWidth = 1;
+      for (let x = 24; x < canvas.width; x += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 24; y < canvas.height; y += 24) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.font = '700 18px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PRECISION TOUCHPAD // HID 0x0D:0x05', canvas.width / 2, canvas.height - 22);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Dynamic OLED canvas for Cooldown Dial
+    const oledCanvas = document.createElement('canvas');
+    oledCanvas.width = 512;
+    oledCanvas.height = 256;
+    const oledCtx = oledCanvas.getContext('2d');
+    const oledTex = new THREE.CanvasTexture(oledCanvas);
+    oledTex.anisotropy = 8;
+    oledTex.colorSpace = THREE.SRGBColorSpace;
+
+    function updateOledReadout() {
+      const ctx = oledCtx;
+      ctx.fillStyle = '#05080f';
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(6, 6, 500, 244);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 24px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('COOLDOWN DELAY', 28, 44);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 20px "Segoe UI", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('50 - 3000 MS', 484, 44);
+
+      const isLocked = state.masterEnabled && state.remainingLockMs > 0;
+      ctx.fillStyle = !state.masterEnabled ? '#64748b' : (isLocked ? '#ff2a55' : '#10b981');
+      ctx.font = '800 76px "Consolas", "Segoe UI", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${state.cooldownMs} ms`, 256, 134);
+
+      // Progress bar inside OLED
+      const barX = 32;
+      const barY = 186;
+      const barW = 448;
+      const barH = 26;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(barX, barY, barW, barH);
+
+      const frac = (state.cooldownMs - MIN_COOLDOWN) / (MAX_COOLDOWN - MIN_COOLDOWN);
+      const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(1, isLocked ? '#ff2a55' : '#10b981');
+      ctx.fillStyle = grad;
+      ctx.fillRect(barX, barY, Math.max(8, barW * frac), barH);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      oledTex.needsUpdate = true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardware Deck Chassis Construction
+    // -------------------------------------------------------------------------
+    const deckGroup = new THREE.Group();
+    scene.add(deckGroup);
+
+    const chassisMat = new THREE.MeshStandardMaterial({
+      color: 0x161c26,
+      metalness: 0.78,
+      roughness: 0.34
+    });
+    const darkMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x0d121a,
+      metalness: 0.85,
+      roughness: 0.28
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      metalness: 0.94,
+      roughness: 0.16
+    });
+
+    // Main base slab (extended forward to house the 6 car-radio preset keys)
+    const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.42, 7.15), chassisMat);
+    baseMesh.position.set(0, 0.21, 0.475);
+    baseMesh.castShadow = true;
+    baseMesh.receiveShadow = true;
+    deckGroup.add(baseMesh);
+
+    // Lower front lip / chamfer accent
+    const frontRail = new THREE.Mesh(new THREE.BoxGeometry(9.72, 0.14, 7.27), darkMetalMat);
+    frontRail.position.set(0, 0.09, 0.475);
+    frontRail.castShadow = true;
+    frontRail.receiveShadow = true;
+    deckGroup.add(frontRail);
+
+    // Raised upper control console terrace
+    const upperBay = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.18, 2.55), darkMetalMat);
+    upperBay.position.set(0, 0.51, -1.62);
+    upperBay.castShadow = true;
+    upperBay.receiveShadow = true;
+    deckGroup.add(upperBay);
+
+    // Corner hex bolts
+    const boltGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.06, 6);
+    [[-4.5, -2.85], [4.5, -2.85], [-4.5, 3.78], [4.5, 3.78]].forEach(([bx, bz]) => {
+      const bolt = new THREE.Mesh(boltGeo, chromeMat);
+      bolt.position.set(bx, 0.43, bz);
+      deckGroup.add(bolt);
+    });
+
+    // Deck header nameplate
+    const headerPlate = createDynamicLabelPlane({
+      title: 'Robert Ireland',
+      titleFont: '600 46px "Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive',
+      subtitle: 'PRECISION INPUT GUARD',
+      width: 2.4,
+      height: 0.46,
+      accent: '#38bdf8'
+    });
+    headerPlate.mesh.position.set(0, 0.605, -2.62);
+    deckGroup.add(headerPlate.mesh);
+
+    // -------------------------------------------------------------------------
+    // Touchpad + Force-Field Shield + Radial Countdown Ring
+    // -------------------------------------------------------------------------
+    const padWell = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.06, 2.95), darkMetalMat);
+    padWell.position.set(0, 0.43, 1.32);
+    padWell.receiveShadow = true;
+    deckGroup.add(padWell);
+
+    const padSurfaceMat = new THREE.MeshStandardMaterial({
+      map: makeTouchpadTexture(),
+      roughness: 0.25,
+      metalness: 0.35
+    });
+    const padSurface = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.04, 2.75), padSurfaceMat);
+    padSurface.position.set(0, 0.455, 1.32);
+    padSurface.receiveShadow = true;
+    deckGroup.add(padSurface);
+
+    // 4 glowing corner emitter pylons around touchpad
+    const emitterMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.6,
+      roughness: 0.2,
+      metalness: 0.4
+    });
+    [[-2.08, -0.06], [2.08, -0.06], [-2.08, 2.7], [2.08, 2.7]].forEach(([px, pz]) => {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), darkMetalMat);
+      pylon.position.set(px, 0.53, pz);
+      deckGroup.add(pylon);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 0.10), emitterMat);
+      tip.position.set(px, 0.66, pz);
+      deckGroup.add(tip);
+    });
+
+    // Holographic Force-Field Shield Plate
+    const shieldMat = new THREE.MeshPhysicalMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.1,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const shieldMesh = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.03, 2.66), shieldMat);
+    shieldMesh.position.set(0, 0.66, 1.32);
+    deckGroup.add(shieldMesh);
+
+    const shieldWireMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.35
+    });
+    const shieldWire = new THREE.Mesh(new THREE.BoxGeometry(4.08, 0.04, 2.68, 12, 1, 8), shieldWireMat);
+    shieldWire.position.copy(shieldMesh.position);
+    deckGroup.add(shieldWire);
+
+    // Radial Countdown Ring (60 glowing segments around touchpad center)
+    const RING_SEGMENTS = 60;
+    const ringGroup = new THREE.Group();
+    ringGroup.position.set(0, 0.68, 1.32);
+    deckGroup.add(ringGroup);
+
+    const ringSegmentMeshes = [];
+    const ringTrackMat = new THREE.MeshBasicMaterial({
+      color: 0x1e293b,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide
+    });
+    const ringTrack = new THREE.Mesh(new THREE.RingGeometry(0.76, 0.94, 64), ringTrackMat);
+    ringTrack.rotation.x = -Math.PI / 2;
+    ringGroup.add(ringTrack);
+
+    const segArc = (Math.PI * 2) / RING_SEGMENTS;
+    for (let i = 0; i < RING_SEGMENTS; i++) {
+      const segGeo = new THREE.RingGeometry(0.78, 0.92, 2, 1, i * segArc + 0.012, segArc - 0.024);
+      const segMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide
+      });
+      const seg = new THREE.Mesh(segGeo, segMat);
+      seg.rotation.x = -Math.PI / 2;
+      seg.rotation.z = Math.PI / 2;
+      seg.position.y = 0.005;
+      ringGroup.add(seg);
+      ringSegmentMeshes.push(seg);
+    }
+
+    // External Mouse Whitelist Status Badge on right side of touchpad
+    const extLedMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.5
+    });
+    const extLed = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), extLedMat);
+    extLed.position.set(2.55, 0.43, 2.55);
+    deckGroup.add(extLed);
+
+    // -------------------------------------------------------------------------
+    // Interactive 3D Controls Registry
+    // -------------------------------------------------------------------------
+    const interactiveMeshes = [];
+    const toggleControls = [];
+
+    function registerHitbox(mesh, meta) {
+      mesh.userData.controlMeta = meta;
+      interactiveMeshes.push(mesh);
+    }
+
+    function createToggleSwitch({
+      key,
+      title,
+      onText,
+      offText,
+      onSubColor = '#e2e8f0',
+      offSubColor = '#64748b',
+      x,
+      z,
+      y = 0.60,
+      scale = 1.0,
+      accent = '#10b981',
+      hint
+    }) {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+      group.scale.setScalar(scale);
+      deckGroup.add(group);
+
+      // Base bezel
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.72), chassisMat);
+      bezel.position.y = 0.04;
+      bezel.castShadow = true;
+      bezel.receiveShadow = true;
+      group.add(bezel);
+
+      // Recessed socket
+      const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.05, 16), chromeMat);
+      socket.position.set(0, 0.085, 0);
+      group.add(socket);
+
+      // Pivoting lever arm
+      const pivot = new THREE.Group();
+      pivot.position.set(0, 0.09, 0);
+      group.add(pivot);
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.34, 16), chromeMat);
+      shaft.position.y = 0.17;
+      shaft.castShadow = true;
+      pivot.add(shaft);
+
+      const capMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.6,
+        metalness: 0.4,
+        roughness: 0.25
+      });
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 16), capMat);
+      cap.position.y = 0.34;
+      cap.castShadow = true;
+      pivot.add(cap);
+
+      // Indicator LED on bezel
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x10b981,
+        emissiveIntensity: 1.5
+      });
+      const led = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16), ledMat);
+      led.position.set(0, 0.085, -0.25);
+      group.add(led);
+
+      // Dynamic label plate in front of switch
+      const label = createDynamicLabelPlane({
+        title,
+        subtitle: onText,
+        width: 1.38,
+        height: 0.38,
+        accent,
+        bright: true
+      });
+      label.mesh.position.set(0, 0.015, 0.60);
+      group.add(label.mesh);
+
+      // Invisible generous hitbox for effortless clicking
+      const hitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, 0.65, 1.05),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitbox.position.set(0, 0.25, 0.12);
+      group.add(hitbox);
+
+      const ctrl = {
+        type: 'toggle',
+        key,
+        title,
+        hint,
+        accent,
+        onText,
+        offText,
+        onSubColor,
+        offSubColor,
+        label,
+        pivot,
+        capMat,
+        ledMat,
+        currentAngle: -0.45
+      };
+
+      registerHitbox(hitbox, ctrl);
+      toggleControls.push(ctrl);
+      return ctrl;
+    }
+
+    // 1. Master Shield (Left Power Bay)
+    createToggleSwitch({
+      key: 'masterEnabled',
+      title: 'MASTER SHIELD',
+      onText: 'ARMED',
+      offText: 'BYPASS',
+      onSubColor: '#6ee7b7',
+      offSubColor: '#94a3b8',
+      x: -3.55,
+      z: -1.72,
+      scale: 1.15,
+      accent: '#10b981',
+      hint: 'Click to toggle ARMED / BYPASS (also restarts full engine after Stop)'
+    });
+
+    // 2. Auto-Start on Login
+    createToggleSwitch({
+      key: 'autoStart',
+      title: 'AUTO-START',
+      onText: 'ENABLED (LOGIN)',
+      offText: 'DISABLED',
+      onSubColor: '#7dd3fc',
+      offSubColor: '#64748b',
+      x: -2.05,
+      z: -1.72,
+      scale: 0.96,
+      accent: '#38bdf8',
+      hint: 'Toggle Windows 11 startup entry (HKCU\\...\\Run\\TouchGuard3DEngine)'
+    });
+
+    // 3. Lock Cursor Move
+    createToggleSwitch({
+      key: 'blockMovement',
+      title: 'LOCK CURSOR',
+      onText: 'LOCKING MOVE',
+      offText: 'MOVE FREE',
+      onSubColor: '#fde68a',
+      offSubColor: '#64748b',
+      x: -3.45,
+      z: 0.65,
+      y: 0.42,
+      scale: 0.95,
+      accent: '#f59e0b',
+      hint: 'Block touchpad cursor movement during keystroke cooldown'
+    });
+
+    // 4. Lock Clicks & Scroll
+    createToggleSwitch({
+      key: 'blockClicks',
+      title: 'LOCK CLICKS',
+      onText: 'LOCKING CLICKS',
+      offText: 'CLICKS FREE',
+      onSubColor: '#fde68a',
+      offSubColor: '#64748b',
+      x: -3.45,
+      z: 1.98,
+      y: 0.42,
+      scale: 0.95,
+      accent: '#f59e0b',
+      hint: 'Block touchpad clicks and scroll wheel during keystroke cooldown'
+    });
+
+    // 5. Allow Hotkeys (Ignore Modifiers)
+    createToggleSwitch({
+      key: 'ignoreModifiers',
+      title: 'ALLOW HOTKEYS',
+      onText: 'HOTKEYS ALLOWED',
+      offText: 'MODS LOCK PAD',
+      onSubColor: '#ddd6fe',
+      offSubColor: '#64748b',
+      x: 3.45,
+      z: 0.65,
+      y: 0.42,
+      scale: 0.95,
+      accent: '#a78bfa',
+      hint: 'Ignore standalone Shift, Ctrl, Alt, Win so shortcuts do not lock touchpad'
+    });
+
+    // 6. Allow External Mouse
+    createToggleSwitch({
+      key: 'allowExternalMouse',
+      title: 'EXT MOUSE',
+      onText: 'EXT MOUSE FREE',
+      offText: 'ALL MICE LOCKED',
+      onSubColor: '#7dd3fc',
+      offSubColor: '#64748b',
+      x: 3.45,
+      z: 1.98,
+      y: 0.42,
+      scale: 0.95,
+      accent: '#38bdf8',
+      hint: 'Keep external USB/Bluetooth mice working while built-in touchpad is locked'
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. Cooldown Delay Rotary Dial + OLED Display
+    // -------------------------------------------------------------------------
+    const dialGroup = new THREE.Group();
+    dialGroup.position.set(1.45, 0.60, -1.55);
+    deckGroup.add(dialGroup);
+
+    // OLED Display Panel tilted slightly toward camera
+    const oledFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.88, 0.14), darkMetalMat);
+    oledFrame.position.set(0, 0.46, -0.78);
+    oledFrame.rotation.x = -0.38;
+    oledFrame.castShadow = true;
+    dialGroup.add(oledFrame);
+
+    const oledScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.70, 0.76),
+      new THREE.MeshBasicMaterial({ map: oledTex })
+    );
+    oledScreen.position.set(0, 0.46, -0.705);
+    oledScreen.rotation.x = -0.38;
+    dialGroup.add(oledScreen);
+
+    // Dial base collar
+    const dialCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.08, 36), darkMetalMat);
+    dialCollar.position.y = 0.04;
+    dialCollar.receiveShadow = true;
+    dialGroup.add(dialCollar);
+
+    // Illuminated tick ring around dial
+    const dialRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide
+    });
+    const dialRing = new THREE.Mesh(new THREE.RingGeometry(0.60, 0.66, 48), dialRingMat);
+    dialRing.rotation.x = -Math.PI / 2;
+    dialRing.position.y = 0.085;
+    dialGroup.add(dialRing);
+
+    // Rotating knurled knob
+    const dialKnobGroup = new THREE.Group();
+    dialKnobGroup.position.y = 0.08;
+    dialGroup.add(dialKnobGroup);
+
+    const knobBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.50, 0.54, 0.30, 32),
+      new THREE.MeshStandardMaterial({ color: 0x222b38, metalness: 0.85, roughness: 0.28 })
+    );
+    knobBody.position.y = 0.15;
+    knobBody.castShadow = true;
+    dialKnobGroup.add(knobBody);
+
+    const knobTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.46, 0.04, 32),
+      chromeMat
+    );
+    knobTop.position.y = 0.31;
+    dialKnobGroup.add(knobTop);
+
+    const knobNotch = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.07, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.8 })
+    );
+    knobNotch.position.set(0, 0.32, -0.22);
+    dialKnobGroup.add(knobNotch);
+
+    const dialLabel = createDynamicLabelPlane({
+      title: 'COOLDOWN DIAL',
+      subtitle: 'DRAG OR SCROLL',
+      width: 1.48,
+      height: 0.36,
+      accent: '#38bdf8'
+    });
+    dialLabel.mesh.position.set(0, 0.015, 0.86);
+    dialGroup.add(dialLabel.mesh);
+
+    const dialHitbox = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.75, 0.55, 20),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    dialHitbox.position.y = 0.25;
+    dialGroup.add(dialHitbox);
+
+    registerHitbox(dialHitbox, {
+      type: 'dial',
+      title: 'COOLDOWN DIAL',
+      hint: 'Drag horizontally or scroll wheel to set cooldown (50 - 3000 ms in 25 ms steps)'
+    });
+
+    // -------------------------------------------------------------------------
+    // 8. Guarded 3D Shutdown Daemon Push-Button
+    // -------------------------------------------------------------------------
+    const shutdownGroup = new THREE.Group();
+    shutdownGroup.position.set(3.55, 0.60, -1.65);
+    deckGroup.add(shutdownGroup);
+
+    const btnBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.10, 0.95), darkMetalMat);
+    btnBase.position.y = 0.05;
+    btnBase.castShadow = true;
+    shutdownGroup.add(btnBase);
+
+    const btnCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.08, 24), chromeMat);
+    btnCollar.position.y = 0.12;
+    shutdownGroup.add(btnCollar);
+
+    const shutdownPlungerMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0xff1e42,
+      emissiveIntensity: 0.75,
+      roughness: 0.28,
+      metalness: 0.25
+    });
+    const shutdownPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 24), shutdownPlungerMat);
+    shutdownPlunger.position.y = 0.20;
+    shutdownPlunger.castShadow = true;
+    shutdownGroup.add(shutdownPlunger);
+
+    // Translucent hinged crimson safety cover
+    const guardPivot = new THREE.Group();
+    guardPivot.position.set(0, 0.14, -0.44);
+    shutdownGroup.add(guardPivot);
+
+    const guardShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0xff2a55,
+      emissive: 0x450a0a,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.12,
+      metalness: 0.05
+    });
+    const guardShell = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.24, 0.88), guardShellMat);
+    guardShell.position.set(0, 0.12, 0.44);
+    guardPivot.add(guardShell);
+
+    const guardLip = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.05, 0.10), darkMetalMat);
+    guardLip.position.set(0, 0.02, 0.88);
+    guardPivot.add(guardLip);
+
+    const shutdownLabel = createDynamicLabelPlane({
+      title: 'SHUTDOWN',
+      subtitle: 'STOP ENGINE',
+      width: 1.28,
+      height: 0.36,
+      accent: '#ff2a55'
+    });
+    shutdownLabel.mesh.position.set(0, 0.015, 0.72);
+    shutdownGroup.add(shutdownLabel.mesh);
+
+    const guardHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.48, 0.98),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    guardHitbox.position.set(0, 0.24, 0);
+    shutdownGroup.add(guardHitbox);
+
+    registerHitbox(guardHitbox, {
+      type: 'shutdown',
+      title: 'SHUTDOWN ENGINE',
+      hint: 'Click once to flip open safety guard; click again to stop input hooks (restart via Master Shield)'
+    });
+
+    // -------------------------------------------------------------------------
+    // 9. Car-Radio 6-Preset Favorites Bank (Bottom of Control Panel)
+    // -------------------------------------------------------------------------
+    const presetBankGroup = new THREE.Group();
+    presetBankGroup.position.set(0, 0.42, 3.36);
+    deckGroup.add(presetBankGroup);
+
+    const bankBezel = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.10, 0.92), darkMetalMat);
+    bankBezel.position.y = 0.05;
+    bankBezel.castShadow = true;
+    bankBezel.receiveShadow = true;
+    presetBankGroup.add(bankBezel);
+
+    const presetButtons = [];
+
+    function createPresetButton(slotIndex) {
+      const slotId = slotIndex + 1;
+      const accentHex = PRESET_COLORS[slotIndex];
+      const spacing = 1.24;
+      const x = (slotIndex - 2.5) * spacing;
+
+      const btnGroup = new THREE.Group();
+      btnGroup.position.set(x, 0.10, 0);
+      presetBankGroup.add(btnGroup);
+
+      // Canvas texture for top key face
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 144;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      const capMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        color: 0xffffff,
+        emissive: new THREE.Color(accentHex),
+        emissiveIntensity: 0.12,
+        roughness: 0.35,
+        metalness: 0.35
+      });
+
+      const keyCap = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.10, 0.62), capMat);
+      keyCap.position.y = 0.05;
+      keyCap.castShadow = true;
+      keyCap.receiveShadow = true;
+      btnGroup.add(keyCap);
+
+      // Front glowing status bar on the button rim
+      const ledBarMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(accentHex),
+        emissive: new THREE.Color(accentHex),
+        emissiveIntensity: 0.2
+      });
+      const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.035, 0.04), ledBarMat);
+      ledBar.position.set(0, 0.05, 0.32);
+      btnGroup.add(ledBar);
+
+      // Generous hitbox
+      const hitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.16, 0.32, 0.80),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitbox.position.y = 0.10;
+      btnGroup.add(hitbox);
+
+      let lastSig = '';
+      function redraw(preset, isActive, isPressed, holdFrac, saveFlash) {
+        const quantizedHold = Math.round(holdFrac * 24);
+        const sig = `${preset.name}|${preset.cooldownMs}|${preset.masterEnabled}|${isActive}|${isPressed}|${quantizedHold}|${saveFlash > 0}`;
+        if (sig === lastSig) return;
+        lastSig = sig;
+
+        ctx.fillStyle = saveFlash > 0 ? '#422006' : (isPressed ? '#1e293b' : (isActive ? '#111c2d' : '#0b1019'));
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = isActive || isPressed ? accentHex : 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = isActive ? 6 : 3;
+        ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+        // Top accent bar
+        ctx.fillStyle = isActive || isPressed ? accentHex : '#334155';
+        ctx.fillRect(10, 10, 12, canvas.height - 20);
+
+        // Slot number badge + Preset name
+        ctx.fillStyle = isActive || isPressed ? '#ffffff' : '#94a3b8';
+        ctx.font = '800 30px "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`P${slotId}`, 32, 38);
+
+        ctx.fillStyle = isActive || isPressed ? '#f8fafc' : '#cbd5e1';
+        ctx.font = '700 22px "Segoe UI", sans-serif';
+        ctx.fillText((preset.name || `SLOT ${slotId}`).slice(0, 8), 80, 38);
+
+        // Active indicator dot/tag
+        if (isActive) {
+          ctx.fillStyle = accentHex;
+          ctx.font = '800 18px "Segoe UI", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('ACTIVE', canvas.width - 16, 38);
+        }
+
+        // Stored summary line
+        ctx.textAlign = 'left';
+        ctx.fillStyle = isActive ? '#e2e8f0' : '#64748b';
+        ctx.font = '700 21px "Consolas", "Segoe UI", monospace';
+        const modeTag = preset.masterEnabled ? 'ARM' : 'BYP';
+        ctx.fillText(`${preset.cooldownMs}ms • ${modeTag}`, 32, 86);
+
+        // Bottom hold-to-save progress bar or subtle rule
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(32, 114, canvas.width - 48, 12);
+        if (holdFrac > 0) {
+          ctx.fillStyle = holdFrac >= 1 ? '#facc15' : '#ffffff';
+          ctx.fillRect(32, 114, Math.max(6, (canvas.width - 48) * Math.min(1, holdFrac)), 12);
+        } else if (isActive) {
+          ctx.fillStyle = accentHex;
+          ctx.fillRect(32, 114, canvas.width - 48, 12);
+        }
+
+        tex.needsUpdate = true;
+      }
+
+      const btnObj = {
+        type: 'preset',
+        slotId,
+        slotIndex,
+        accentHex,
+        accentColor: new THREE.Color(accentHex),
+        title: `FAVORITE P${slotId}`,
+        hint: `Click to load P${slotId} as living default • Hold > 0.5s to overwrite P${slotId} with current settings`,
+        keyCap,
+        capMat,
+        ledBarMat,
+        saveFlash: 0,
+        redraw
+      };
+
+      registerHitbox(hitbox, btnObj);
+      presetButtons.push(btnObj);
+    }
+
+    for (let i = 0; i < 6; i++) {
+      createPresetButton(i);
+    }
+
+    // -------------------------------------------------------------------------
+    // Backend HTTP/JSON Bridge
+    // -------------------------------------------------------------------------
+    async function pushConfig(patch) {
+      state.lastConfigPushTs = performance.now();
+      if (patch.masterEnabled === true) {
+        state.engineRunning = true;
+      }
+      Object.assign(state, patch);
+      updateOledReadout();
+
+      if (!state.online) return;
+      try {
+        const res = await fetch(`${DAEMON_URL}/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          applyDaemonStatus(data);
+        }
+      } catch {
+        // Ignore transient network errors; next status poll updates online status.
+      }
+    }
+
+    async function triggerShutdown() {
+      sfx.playShutdown();
+      state.shutdownDepress = 1.0;
+      state.lastConfigPushTs = performance.now();
+      state.engineRunning = false;
+      state.masterEnabled = false;
+      state.remainingLockMs = 0;
+      state.lockEndClientTs = 0;
+
+      if (!state.online) {
+        setHoverInfo('ENGINE STOPPED (SIM)', 'Simulated hooks stopped. Toggle MASTER SHIELD to ARMED to restart.');
+        updateHud();
+        return;
+      }
+      try {
+        const t0 = performance.now();
+        const res = await fetch(`${DAEMON_URL}/standby`, { method: 'POST' });
+        const t1 = performance.now();
+        if (res.ok) {
+          const data = await res.json();
+          applyDaemonStatus(data, (t0 + t1) * 0.5);
+        }
+        setHoverInfo('ENGINE STOPPED', 'OS input hooks unhooked. Toggle MASTER SHIELD to ARMED to restart full functionality.');
+        updateHud();
+      } catch {
+        state.online = false;
+        updateHud();
+      }
+    }
+
+    async function syncPresetsFromDaemon() {
+      try {
+        const res = await fetch(`${DAEMON_URL}/presets`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && Array.isArray(data.presets) && data.presets.length === 6) {
+          state.presets = data.presets;
+          if (typeof data.activePreset === 'number') {
+            state.activePreset = Math.max(1, Math.min(6, data.activePreset));
+          }
+          state.presetsSyncedFromDaemon = true;
+          saveLocalPresets();
+        }
+      } catch {}
+    }
+
+    async function loadPresetSlot(slotId) {
+      const preset = state.presets[slotId - 1];
+      if (!preset) return;
+
+      sfx.playPresetClick();
+      state.activePreset = slotId;
+      state.lastConfigPushTs = performance.now();
+
+      const patch = {
+        masterEnabled: Boolean(preset.masterEnabled),
+        cooldownMs: Number(preset.cooldownMs) || 500,
+        blockMovement: Boolean(preset.blockMovement),
+        blockClicks: Boolean(preset.blockClicks),
+        ignoreModifiers: Boolean(preset.ignoreModifiers),
+        allowExternalMouse: Boolean(preset.allowExternalMouse),
+        autoStart: Boolean(preset.autoStart)
+      };
+      if (patch.masterEnabled) {
+        state.engineRunning = true;
+      }
+      Object.assign(state, patch);
+      updateOledReadout();
+      saveLocalPresets();
+
+      setHoverInfo(`PRESET P${slotId} ACTIVE`, `Loaded "${preset.name}" (${preset.cooldownMs}ms) as living default across restarts.`);
+
+      if (state.online) {
+        try {
+          const res = await fetch(`${DAEMON_URL}/presets`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activePreset: slotId, apply: true })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.presets) && data.presets.length === 6) {
+              state.presets = data.presets;
+              saveLocalPresets();
+            }
+          }
+        } catch {}
+      }
+    }
+
+    async function savePresetSlot(slotId) {
+      const idx = slotId - 1;
+      const existing = state.presets[idx] || { id: slotId, name: `SLOT ${slotId}` };
+      const updated = {
+        id: slotId,
+        name: existing.name || `SLOT ${slotId}`,
+        masterEnabled: Boolean(state.masterEnabled),
+        cooldownMs: Number(state.cooldownMs),
+        blockMovement: Boolean(state.blockMovement),
+        blockClicks: Boolean(state.blockClicks),
+        ignoreModifiers: Boolean(state.ignoreModifiers),
+        allowExternalMouse: Boolean(state.allowExternalMouse),
+        autoStart: Boolean(state.autoStart)
+      };
+
+      state.presets[idx] = updated;
+      state.activePreset = slotId;
+      state.lastConfigPushTs = performance.now();
+      saveLocalPresets();
+
+      const btnObj = presetButtons[idx];
+      if (btnObj) btnObj.saveFlash = 0.65;
+      sfx.playPresetSave();
+
+      setHoverInfo(`SAVED TO P${slotId}`, `Overwrote "${updated.name}" (${updated.cooldownMs}ms, ${updated.masterEnabled ? 'ARMED' : 'BYPASS'}) and set as default.`);
+
+      if (state.online) {
+        try {
+          const res = await fetch(`${DAEMON_URL}/presets`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              saveSlot: slotId,
+              activePreset: slotId,
+              apply: false,
+              ...updated
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.presets) && data.presets.length === 6) {
+              state.presets = data.presets;
+              saveLocalPresets();
+            }
+          }
+        } catch {}
+      }
+    }
+
+    function applyDaemonStatus(data, sampleTime = performance.now()) {
+      const recentlyDragged = (performance.now() - state.lastConfigPushTs) < 300;
+      if (!recentlyDragged) {
+        if (typeof data.engineRunning === 'boolean') state.engineRunning = data.engineRunning;
+        if (typeof data.activePreset === 'number') state.activePreset = Math.max(1, Math.min(6, data.activePreset));
+        if (typeof data.masterEnabled === 'boolean') state.masterEnabled = data.masterEnabled;
+        if (typeof data.cooldownMs === 'number') state.cooldownMs = data.cooldownMs;
+        if (typeof data.blockMovement === 'boolean') state.blockMovement = data.blockMovement;
+        if (typeof data.blockClicks === 'boolean') state.blockClicks = data.blockClicks;
+        if (typeof data.ignoreModifiers === 'boolean') state.ignoreModifiers = data.ignoreModifiers;
+        if (typeof data.allowExternalMouse === 'boolean') state.allowExternalMouse = data.allowExternalMouse;
+        if (typeof data.autoStart === 'boolean') state.autoStart = data.autoStart;
+      }
+      if (typeof data.remainingLockMs === 'number') {
+        const running = typeof data.engineRunning === 'boolean' ? data.engineRunning : state.engineRunning;
+        const armed = typeof data.masterEnabled === 'boolean' ? data.masterEnabled : state.masterEnabled;
+        if (running && armed && data.remainingLockMs > 0) {
+          state.lockEndClientTs = sampleTime + data.remainingLockMs;
+          state.remainingLockMs = Math.max(0, Math.round(state.lockEndClientTs - performance.now()));
+        } else if ((performance.now() - state.lastBrowserKeyTs) >= 80) {
+          state.lockEndClientTs = 0;
+          state.remainingLockMs = 0;
+        }
+      }
+      if (typeof data.blockedEvents === 'number') state.blockedEvents = data.blockedEvents;
+      if (typeof data.activeApp === 'string') state.activeApp = data.activeApp;
+      if (typeof data.licensed === 'boolean') state.licensed = data.licensed;
+      if (typeof data.licenseReason === 'string') state.licenseReason = data.licenseReason;
+      if (typeof data.licenseTier === 'string') state.licenseTier = data.licenseTier;
+    }
+
+    async function pollLoop() {
+      let consecutiveFailures = 0;
+      while (true) {
+        try {
+          const controller = new AbortController();
+          const tid = setTimeout(() => controller.abort(), 1500);
+          const reqStart = performance.now();
+          const res = await fetch(`${DAEMON_URL}/status`, { signal: controller.signal });
+          const reqEnd = performance.now();
+          clearTimeout(tid);
+          if (res.ok) {
+            consecutiveFailures = 0;
+            const data = await res.json();
+            const wasOffline = !state.online;
+            state.online = true;
+            if (wasOffline || !state.presetsSyncedFromDaemon) {
+              await syncPresetsFromDaemon();
+            }
+            applyDaemonStatus(data, reqStart + (reqEnd - reqStart) * 0.5);
+          } else {
+            consecutiveFailures++;
+            if (consecutiveFailures >= 2) {
+              state.online = false;
+              state.presetsSyncedFromDaemon = false;
+            }
+          }
+        } catch {
+          consecutiveFailures++;
+          if (consecutiveFailures >= 2) {
+            state.online = false;
+            state.presetsSyncedFromDaemon = false;
+          }
+        }
+        const pollDelay = !state.online ? 500 : (state.remainingLockMs > 0 ? 25 : 33);
+        await new Promise(r => setTimeout(r, pollDelay));
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Raycasting & Pointer Interactions
+    // -------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let hoveredCtrl = null;
+    let draggingDial = false;
+    let dialStartX = 0;
+    let dialStartValue = state.cooldownMs;
+    let lastDetentValue = state.cooldownMs;
+    let dialTimer = null;
+    let holdingPreset = null; // { btn, startTime, saved }
+
+    const hoverBadge = document.getElementById('hover-badge');
+    const hoverText = document.getElementById('hover-text');
+
+    function setHoverInfo(badge, text) {
+      hoverBadge.textContent = badge;
+      hoverText.textContent = text;
+    }
+
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function pickControl(e) {
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      return hits.length > 0 ? hits[0].object.userData.controlMeta : null;
+    }
+
+    function setCooldownValue(rawMs, commitNow = false) {
+      const snapped = Math.round(rawMs / STEP_COOLDOWN) * STEP_COOLDOWN;
+      const clamped = Math.max(MIN_COOLDOWN, Math.min(MAX_COOLDOWN, snapped));
+      if (clamped !== lastDetentValue) {
+        const ratio = (clamped - MIN_COOLDOWN) / (MAX_COOLDOWN - MIN_COOLDOWN);
+        sfx.playDetent(ratio);
+        lastDetentValue = clamped;
+      }
+      state.cooldownMs = clamped;
+      state.lastConfigPushTs = performance.now();
+      updateOledReadout();
+
+      if (commitNow) {
+        if (dialTimer) clearTimeout(dialTimer);
+        pushConfig({ cooldownMs: clamped });
+      } else {
+        if (dialTimer) clearTimeout(dialTimer);
+        dialTimer = setTimeout(() => pushConfig({ cooldownMs: state.cooldownMs }), 60);
+      }
+    }
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (draggingDial) {
+        const dx = e.clientX - dialStartX;
+        const deltaMs = dx * 8;
+        setCooldownValue(dialStartValue + deltaMs, false);
+        return;
+      }
+
+      const meta = pickControl(e);
+      if (meta !== hoveredCtrl) {
+        hoveredCtrl = meta;
+        if (meta) {
+          renderer.domElement.style.cursor = meta.type === 'dial' ? 'ew-resize' : 'pointer';
+          setHoverInfo(meta.title, meta.hint);
+        } else {
+          renderer.domElement.style.cursor = 'default';
+          setHoverInfo('DECK READY', 'Click levers • Drag Cooldown Dial • Click P1-P6 to load favorite or Hold >0.5s to overwrite');
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const meta = pickControl(e);
+      if (!meta) return;
+
+      if (meta.type === 'toggle') {
+        const nextVal = !state[meta.key];
+        sfx.playSwitch(nextVal);
+        pushConfig({ [meta.key]: nextVal });
+      } else if (meta.type === 'dial') {
+        draggingDial = true;
+        controls.enabled = false;
+        dialStartX = e.clientX;
+        dialStartValue = state.cooldownMs;
+        lastDetentValue = state.cooldownMs;
+        renderer.domElement.setPointerCapture(e.pointerId);
+      } else if (meta.type === 'shutdown') {
+        if (!state.guardOpen) {
+          state.guardOpen = true;
+          sfx.playGuardFlip(true);
+          setHoverInfo('GUARD OPEN', 'Click the exposed red Shutdown button now to stop the input-hook engine');
+        } else {
+          triggerShutdown();
+          setTimeout(() => {
+            state.guardOpen = false;
+          }, 900);
+        }
+      } else if (meta.type === 'preset') {
+        holdingPreset = {
+          btn: meta,
+          startTime: performance.now(),
+          saved: false
+        };
+        controls.enabled = false;
+        setHoverInfo(`HOLDING P${meta.slotId}`, `Release to load P${meta.slotId}, or keep holding >0.5s to overwrite with current deck settings...`);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (draggingDial) {
+        draggingDial = false;
+        controls.enabled = !state.cameraLocked;
+        try { renderer.domElement.releasePointerCapture(e.pointerId); } catch {}
+        setCooldownValue(state.cooldownMs, true);
+      }
+      if (holdingPreset) {
+        controls.enabled = !state.cameraLocked;
+        if (!holdingPreset.saved) {
+          loadPresetSlot(holdingPreset.btn.slotId);
+        }
+        holdingPreset = null;
+      }
+    });
+
+    renderer.domElement.addEventListener('wheel', (e) => {
+      const meta = pickControl(e);
+      if (meta && meta.type === 'dial') {
+        e.preventDefault();
+        e.stopPropagation();
+        const dir = e.deltaY < 0 ? 1 : -1;
+        setCooldownValue(state.cooldownMs + dir * STEP_COOLDOWN, true);
+      }
+    }, { passive: false });
+
+    // Instant onset sync when typing inside the browser window, plus offline simulated trigger
+    window.addEventListener('keydown', (e) => {
+      if (!state.engineRunning || !state.masterEnabled) return;
+      const modKeys = ['Shift', 'Control', 'Alt', 'Meta'];
+      if (state.ignoreModifiers && modKeys.includes(e.key)) return;
+      const now = performance.now();
+      if (state.online) {
+        state.lastBrowserKeyTs = now;
+        state.lockEndClientTs = Math.max(state.lockEndClientTs, now + state.cooldownMs);
+      } else {
+        state.simLastKeyTs = now;
+      }
+    });
+
+    // HUD buttons
+    const supportBtn = document.getElementById('support-btn');
+    const supportBackdrop = document.getElementById('support-modal-backdrop');
+    const supportCloseBtn = document.getElementById('support-close-btn');
+    const supportDonateLink = document.getElementById('support-donate-link');
+    const supportFeatureLink = document.getElementById('support-feature-link');
+    const supportConfigNote = document.getElementById('support-config-note');
+
+    function isPlaceholderUrl(url) {
+      return !url || url.includes('YOUR_HANDLE');
+    }
+
+    function wireSupportLink(el, url) {
+      el.href = isPlaceholderUrl(url) ? '#support' : url;
+      el.addEventListener('click', (e) => {
+        if (isPlaceholderUrl(url)) {
+          e.preventDefault();
+          supportConfigNote.classList.add('visible');
+        }
+      });
+    }
+
+    wireSupportLink(supportDonateLink, SUPPORT_URL);
+    wireSupportLink(supportFeatureLink, FEATURE_SUGGEST_URL);
+
+    function closeSupportModal() {
+      supportBackdrop.classList.remove('open');
+    }
+
+    supportBtn.addEventListener('click', () => {
+      supportConfigNote.classList.toggle('visible', isPlaceholderUrl(SUPPORT_URL) && isPlaceholderUrl(FEATURE_SUGGEST_URL));
+      supportBackdrop.classList.add('open');
+      sfx.playDetent(0.45);
+    });
+    supportCloseBtn.addEventListener('click', closeSupportModal);
+    supportBackdrop.addEventListener('click', (e) => {
+      if (e.target === supportBackdrop) closeSupportModal();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && supportBackdrop.classList.contains('open')) closeSupportModal();
+    });
+
+    const audioBtn = document.getElementById('audio-btn');
+    audioBtn.addEventListener('click', () => {
+      sfx.enabled = !sfx.enabled;
+      audioBtn.textContent = sfx.enabled ? 'Audio: ON' : 'Audio: OFF';
+      audioBtn.classList.toggle('active', sfx.enabled);
+    });
+
+    const lockCamBtn = document.getElementById('lock-cam-btn');
+    lockCamBtn.addEventListener('click', () => {
+      state.cameraLocked = !state.cameraLocked;
+      controls.enabled = !state.cameraLocked;
+      lockCamBtn.textContent = state.cameraLocked ? 'View: LOCKED' : 'Lock View';
+      lockCamBtn.classList.toggle('locked', state.cameraLocked);
+      lockCamBtn.setAttribute('aria-pressed', String(state.cameraLocked));
+      sfx.playSwitch(state.cameraLocked);
+      if (state.cameraLocked) {
+        setHoverInfo('VIEW LOCKED', '3D camera rotation/pan/zoom disabled — safe to drag mouse while typing. Deck switches & dial still work.');
+      } else {
+        setHoverInfo('VIEW UNLOCKED', 'Drag background to orbit • Scroll to zoom • Click levers or drag Cooldown Dial');
+      }
+    });
+
+    document.getElementById('reset-cam-btn').addEventListener('click', () => {
+      const prevDamping = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.enabled = true;
+      controls.reset();
+      camera.position.copy(defaultCamPos);
+      controls.target.copy(defaultTarget);
+      controls.update();
+      controls.enableDamping = prevDamping;
+      controls.enabled = !state.cameraLocked;
+      sfx.playDetent(0.5);
+    });
+
+    const simTestBtn = document.getElementById('sim-test-btn');
+    simTestBtn.addEventListener('click', () => {
+      state.simLastKeyTs = performance.now();
+      state.blockedEvents += 3;
+      sfx.playDetent(0.8);
+    });
+
+    // -------------------------------------------------------------------------
+    // HUD & 3D Scene Animation Loop
+    // -------------------------------------------------------------------------
+    const connPill = document.getElementById('conn-pill');
+    const connLabel = document.getElementById('conn-label');
+    const licensePill = document.getElementById('license-pill');
+    const hudShieldState = document.getElementById('hud-shield-state');
+    const hudTimer = document.getElementById('hud-timer');
+    const hudTimerBar = document.getElementById('hud-timer-bar');
+    const hudBlocked = document.getElementById('hud-blocked');
+    const hudApp = document.getElementById('hud-app');
+
+    let lastRenderedCooldown = -1;
+    let lastRenderedLockState = null;
+
+    function updateHud() {
+      const isStandby = state.online && !state.engineRunning;
+      connPill.classList.toggle('online', state.online && state.engineRunning);
+      connPill.classList.toggle('standby', isStandby);
+      connLabel.textContent = !state.online ? 'SIMULATED' : (state.engineRunning ? 'ONLINE' : 'STOPPED');
+      simTestBtn.classList.toggle('visible', !state.online);
+
+      if (!state.online) {
+        licensePill.textContent = 'DEMO';
+        licensePill.className = 'license-pill';
+        licensePill.title = 'Simulated web preview (connect local daemon for live license status)';
+      } else if (state.licensed === false) {
+        licensePill.textContent = 'UNLICENSED';
+        licensePill.className = 'license-pill unlicensed';
+        licensePill.title = `License invalid (${state.licenseReason || 'missing'}) — place touchguard.lic next to TouchGuardDaemon.exe`;
+      } else if (state.licenseReason === 'dev_build' || state.licenseTier === 'dev') {
+        licensePill.textContent = 'DEV';
+        licensePill.className = 'license-pill dev';
+        licensePill.title = 'Unlocked local development build';
+      } else if (state.licensed === true) {
+        const tierLabel = (state.licenseTier || 'PRO').toUpperCase();
+        licensePill.textContent = tierLabel;
+        licensePill.className = 'license-pill pro';
+        licensePill.title = `Licensed (${tierLabel})`;
+      } else {
+        licensePill.textContent = 'DEV';
+        licensePill.className = 'license-pill dev';
+        licensePill.title = 'Daemon online (legacy build without license status field)';
+      }
+
+      const isLocked = state.engineRunning && state.masterEnabled && state.remainingLockMs > 0;
+      if (!state.engineRunning) {
+        hudShieldState.textContent = 'STOPPED';
+        hudShieldState.className = 'metric-value';
+      } else {
+        hudShieldState.textContent = !state.masterEnabled ? 'BYPASSED' : (isLocked ? 'LOCKED' : 'ARMED');
+        hudShieldState.className = 'metric-value ' + (!state.masterEnabled ? '' : (isLocked ? 'locked' : 'armed'));
+      }
+
+      hudTimer.textContent = `${state.remainingLockMs} / ${state.cooldownMs} ms`;
+      const pct = state.cooldownMs > 0 ? Math.min(100, (state.remainingLockMs / state.cooldownMs) * 100) : 0;
+      hudTimerBar.style.width = `${pct.toFixed(1)}%`;
+
+      hudBlocked.textContent = state.blockedEvents.toLocaleString();
+      hudApp.textContent = state.online ? state.activeApp : 'simulated.exe';
+
+      if (lastRenderedCooldown !== state.cooldownMs || lastRenderedLockState !== isLocked) {
+        lastRenderedCooldown = state.cooldownMs;
+        lastRenderedLockState = isLocked;
+        updateOledReadout();
+      }
+    }
+
+    const colorEmerald = new THREE.Color(0x10b981);
+    const colorCrimson = new THREE.Color(0xff2a55);
+    const colorBypass = new THREE.Color(0x334155);
+    const colorSlate = new THREE.Color(0x475569);
+    const colorCyan = new THREE.Color(0x38bdf8);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Per-frame cooldown countdown interpolation (synced to daemon RTT midpoint)
+      if (state.online) {
+        if (state.engineRunning && state.masterEnabled && state.lockEndClientTs > 0) {
+          state.remainingLockMs = Math.max(0, Math.round(state.lockEndClientTs - performance.now()));
+        } else {
+          state.remainingLockMs = 0;
+        }
+      } else {
+        if (state.engineRunning && state.masterEnabled && state.simLastKeyTs > 0) {
+          const since = performance.now() - state.simLastKeyTs;
+          state.remainingLockMs = since < state.cooldownMs ? Math.max(0, Math.round(state.cooldownMs - since)) : 0;
+        } else {
+          state.remainingLockMs = 0;
+        }
+      }
+
+      // Animate toggle levers smoothly and update dynamic switch labels
+      for (const ctrl of toggleControls) {
+        const active = Boolean(state[ctrl.key]);
+        const targetAngle = active ? -0.45 : 0.45;
+        ctrl.pivot.rotation.x += (targetAngle - ctrl.pivot.rotation.x) * Math.min(1, dt * 16);
+
+        const targetColor = active ? colorEmerald : colorSlate;
+        ctrl.capMat.emissive.lerp(targetColor, dt * 10);
+        ctrl.capMat.emissiveIntensity = active ? 0.75 : 0.12;
+        ctrl.ledMat.color.lerp(targetColor, dt * 10);
+        ctrl.ledMat.emissive.lerp(targetColor, dt * 10);
+        ctrl.ledMat.emissiveIntensity = active ? 1.8 : 0.15;
+
+        ctrl.label.update(
+          active ? ctrl.onText : ctrl.offText,
+          ctrl.accent,
+          active,
+          active ? ctrl.onSubColor : ctrl.offSubColor
+        );
+      }
+
+      // Update shutdown button label & plunger glow based on engine state
+      if (!state.engineRunning) {
+        shutdownLabel.update('STOPPED • MASTER', '#ff2a55', false, '#94a3b8');
+        shutdownPlungerMat.emissiveIntensity = 0.12;
+      } else if (state.guardOpen) {
+        shutdownLabel.update('CLICK TO STOP', '#ff2a55', true, '#fda4af');
+        shutdownPlungerMat.emissiveIntensity = 1.35;
+      } else {
+        shutdownLabel.update('STOP ENGINE', '#ff2a55', true, '#fda4af');
+        shutdownPlungerMat.emissiveIntensity = 0.75;
+      }
+
+      // Animate rotary dial rotation
+      const dialFrac = (state.cooldownMs - MIN_COOLDOWN) / (MAX_COOLDOWN - MIN_COOLDOWN);
+      const targetDialRot = THREE.MathUtils.degToRad(135 - dialFrac * 270);
+      dialKnobGroup.rotation.y += (targetDialRot - dialKnobGroup.rotation.y) * Math.min(1, dt * 18);
+
+      // Animate guarded shutdown button & cover
+      const targetGuardRot = state.guardOpen ? -1.85 : 0;
+      guardPivot.rotation.x += (targetGuardRot - guardPivot.rotation.x) * Math.min(1, dt * 14);
+      state.shutdownDepress = Math.max(0, state.shutdownDepress - dt * 3.5);
+      shutdownPlunger.position.y = 0.20 - state.shutdownDepress * 0.07;
+
+      // Animate Touchpad Force-Field Shield & Radial Countdown Ring
+      const shieldActive = state.engineRunning && state.masterEnabled;
+      const isLocked = shieldActive && state.remainingLockMs > 0;
+      const targetShieldColor = !shieldActive ? colorBypass : (isLocked ? colorCrimson : colorEmerald);
+
+      const colorSpeed = isLocked ? Math.min(1, dt * 32) : Math.min(1, dt * 12);
+      shieldMat.color.lerp(targetShieldColor, colorSpeed);
+      shieldMat.emissive.lerp(targetShieldColor, colorSpeed);
+      shieldWireMat.color.lerp(targetShieldColor, colorSpeed);
+      emitterMat.color.lerp(targetShieldColor, colorSpeed);
+      emitterMat.emissive.lerp(targetShieldColor, colorSpeed);
+      shieldPointLight.color.lerp(targetShieldColor, colorSpeed);
+
+      if (!shieldActive) {
+        shieldMat.opacity += (0.04 - shieldMat.opacity) * dt * 8;
+        shieldWireMat.opacity += (0.08 - shieldWireMat.opacity) * dt * 8;
+        shieldMesh.position.y += (0.50 - shieldMesh.position.y) * dt * 8;
+        emitterMat.emissiveIntensity = 0.15;
+        shieldPointLight.intensity = 0.2;
+      } else if (isLocked) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 22);
+        shieldMat.opacity = 0.28 + pulse * 0.18;
+        shieldWireMat.opacity = 0.45 + pulse * 0.35;
+        shieldMesh.position.y += (0.54 - shieldMesh.position.y) * dt * 18;
+        emitterMat.emissiveIntensity = 2.0 + pulse * 1.4;
+        shieldPointLight.intensity = 3.2 + pulse * 1.6;
+      } else {
+        const breathe = 0.5 + 0.5 * Math.sin(elapsed * 2.6);
+        shieldMat.opacity = 0.14 + breathe * 0.06;
+        shieldWireMat.opacity = 0.26 + breathe * 0.10;
+        shieldMesh.position.y += ((0.68 + breathe * 0.03) - shieldMesh.position.y) * dt * 10;
+        emitterMat.emissiveIntensity = 1.1 + breathe * 0.4;
+        shieldPointLight.intensity = 1.6 + breathe * 0.4;
+      }
+      shieldWire.position.y = shieldMesh.position.y;
+
+      // Radial Countdown Ring segments
+      const activeSegments = !shieldActive
+        ? 0
+        : (isLocked ? Math.ceil((state.remainingLockMs / Math.max(1, state.cooldownMs)) * RING_SEGMENTS) : RING_SEGMENTS);
+
+      for (let i = 0; i < RING_SEGMENTS; i++) {
+        const seg = ringSegmentMeshes[i];
+        const lit = i < activeSegments;
+        seg.material.color.copy(isLocked ? colorCrimson : (shieldActive ? colorEmerald : colorBypass));
+        seg.material.opacity = lit ? (isLocked ? 0.95 : 0.48) : 0.05;
+      }
+
+      // External Mouse LED
+      const extActive = shieldActive && state.allowExternalMouse;
+      extLedMat.color.copy(extActive ? colorCyan : colorSlate);
+      extLedMat.emissive.copy(extActive ? colorCyan : colorSlate);
+      extLedMat.emissiveIntensity = extActive ? 1.5 : 0.1;
+
+      // Update car-radio preset buttons (hold-to-save detection, depression & LED lighting)
+      if (holdingPreset && !holdingPreset.saved) {
+        const heldMs = performance.now() - holdingPreset.startTime;
+        if (heldMs >= HOLD_SAVE_MS) {
+          holdingPreset.saved = true;
+          savePresetSlot(holdingPreset.btn.slotId);
+        }
+      }
+
+      for (const btn of presetButtons) {
+        const preset = state.presets[btn.slotIndex] || { id: btn.slotId, name: `SLOT ${btn.slotId}`, cooldownMs: 500, masterEnabled: true };
+        const isActive = state.activePreset === btn.slotId;
+        const isPressed = Boolean(holdingPreset && holdingPreset.btn === btn);
+        const holdFrac = (isPressed && !holdingPreset.saved)
+          ? Math.min(1, (performance.now() - holdingPreset.startTime) / HOLD_SAVE_MS)
+          : 0;
+
+        if (btn.saveFlash > 0) {
+          btn.saveFlash = Math.max(0, btn.saveFlash - dt);
+        }
+
+        const targetY = isPressed ? 0.022 : (isActive ? 0.040 : 0.055);
+        btn.keyCap.position.y += (targetY - btn.keyCap.position.y) * Math.min(1, dt * 20);
+
+        const targetEmissive = btn.saveFlash > 0
+          ? 1.7
+          : (isPressed ? 1.35 : (isActive ? 0.72 : 0.12));
+        btn.capMat.emissiveIntensity += (targetEmissive - btn.capMat.emissiveIntensity) * Math.min(1, dt * 14);
+        btn.ledBarMat.emissiveIntensity = isPressed ? 2.4 : (isActive ? 1.85 : 0.18);
+
+        btn.redraw(preset, isActive, isPressed, holdFrac, btn.saveFlash);
+      }
+
+      updateHud();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateOledReadout();
+    pollLoop();
+    animate();
+  </script>
+</body>
+</html>
