@@ -136,6 +136,7 @@
       border: 1px solid rgba(148, 163, 184, 0.25);
       background: rgba(15, 23, 42, 0.9);
       color: var(--muted);
+      cursor: pointer;
     }
 
     .license-pill.pro {
@@ -477,7 +478,8 @@
 
     <div class="actions-row">
       <button id="sim-test-btn" class="hud-btn" title="Simulate a keystroke cooldown while daemon is offline">Test Keystroke (Sim)</button>
-      <button id="support-btn" class="hud-btn support" title="Support development or suggest a feature">Support / Ideas</button>
+      <button id="auto-app-btn" class="hud-btn active" title="Auto-switch to GAMING (P6) for games and CODING (P2) for code editors">Auto-App: ON</button>
+      <button id="support-btn" class="hud-btn support" title="Buy a license, support development, or suggest a feature">License / Support</button>
       <button id="audio-btn" class="hud-btn active">Audio: ON</button>
       <button id="lock-cam-btn" class="hud-btn" title="Lock 3D camera so dragging the mouse won't rotate or pan the deck while testing typing + mouse drag" aria-pressed="false">Lock View</button>
       <button id="reset-cam-btn" class="hud-btn">Reset Camera</button>
@@ -492,7 +494,11 @@
       </div>
       <p>Enjoying this app by <span style="font-family:'Mr De Haviland','Edwardian Script ITC','Palace Script MT',cursive;color:#f8fafc;font-size:25px;line-height:1;padding:0 2px;">Robert Ireland</span>? Optional tips help fund code signing, updates, and new Windows features. Leave your feature idea in your tip note for <strong>priority review</strong>.</p>
       <div class="support-actions">
-        <a id="support-donate-link" class="support-link-btn primary" href="#" target="_blank" rel="noopener noreferrer">
+        <a id="support-buy-link" class="support-link-btn primary" href="#" target="_blank" rel="noopener noreferrer">
+          <span>Buy Full License (touchguard.lic)</span>
+          <span class="support-link-sub">Activate in 8_TouchGuard_Manager</span>
+        </a>
+        <a id="support-donate-link" class="support-link-btn" href="#" target="_blank" rel="noopener noreferrer">
           <span>Tip / Support on Ko-fi</span>
           <span class="support-link-sub">Priority feature notes</span>
         </a>
@@ -501,6 +507,7 @@
           <span class="support-link-sub">Supporters prioritized</span>
         </a>
       </div>
+      <p style="margin:12px 0 0;font-size:11px;color:#94a3b8;">Already purchased? Open <code>8_TouchGuard_Manager.bat</code> and click <strong>Import License</strong> to activate your <code>.lic</code> file without reinstalling.</p>
       <div id="support-config-note" class="support-note">
         Placeholder link not configured yet. Update <code>SUPPORT_URL</code> and <code>FEATURE_SUGGEST_URL</code> near the top of <code>web/index.html</code> with your Ko-fi or feedback form URL.
       </div>
@@ -512,7 +519,8 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
     const DAEMON_URL = 'http://127.0.0.1:49152';
-    // Replace these placeholders with your Ko-fi / feedback form links (never put bank or Zelle details here).
+    // Replace these placeholders with your store / Ko-fi / feedback form links (never put bank or Zelle details here).
+    const BUY_LICENSE_URL = 'https://ko-fi.com/robertgireland';
     const SUPPORT_URL = 'https://ko-fi.com/robertgireland';
     const FEATURE_SUGGEST_URL = 'https://ko-fi.com/robertgireland';
     const MIN_COOLDOWN = 50;
@@ -577,6 +585,8 @@
       ignoreModifiers: starterPreset.ignoreModifiers,
       allowExternalMouse: starterPreset.allowExternalMouse,
       autoStart: Boolean(starterPreset.autoStart),
+      autoSwitchEnabled: true,
+      autoRule: '',
       blockedEvents: 0,
       activeApp: 'Robert Ireland',
       licensed: null,
@@ -1849,7 +1859,9 @@
         if (typeof data.ignoreModifiers === 'boolean') state.ignoreModifiers = data.ignoreModifiers;
         if (typeof data.allowExternalMouse === 'boolean') state.allowExternalMouse = data.allowExternalMouse;
         if (typeof data.autoStart === 'boolean') state.autoStart = data.autoStart;
+        if (typeof data.autoSwitchEnabled === 'boolean') state.autoSwitchEnabled = data.autoSwitchEnabled;
       }
+      if (typeof data.autoRule === 'string') state.autoRule = data.autoRule;
       if (typeof data.remainingLockMs === 'number') {
         const now = performance.now();
         const running = typeof data.engineRunning === 'boolean' ? data.engineRunning : state.engineRunning;
@@ -2075,9 +2087,11 @@
     const supportBtn = document.getElementById('support-btn');
     const supportBackdrop = document.getElementById('support-modal-backdrop');
     const supportCloseBtn = document.getElementById('support-close-btn');
+    const supportBuyLink = document.getElementById('support-buy-link');
     const supportDonateLink = document.getElementById('support-donate-link');
     const supportFeatureLink = document.getElementById('support-feature-link');
     const supportConfigNote = document.getElementById('support-config-note');
+    const autoAppBtn = document.getElementById('auto-app-btn');
 
     function isPlaceholderUrl(url) {
       return !url || url.includes('YOUR_HANDLE');
@@ -2093,17 +2107,38 @@
       });
     }
 
+    wireSupportLink(supportBuyLink, BUY_LICENSE_URL);
     wireSupportLink(supportDonateLink, SUPPORT_URL);
     wireSupportLink(supportFeatureLink, FEATURE_SUGGEST_URL);
+
+    function openSupportModal() {
+      supportConfigNote.classList.toggle('visible', isPlaceholderUrl(BUY_LICENSE_URL) && isPlaceholderUrl(SUPPORT_URL) && isPlaceholderUrl(FEATURE_SUGGEST_URL));
+      supportBackdrop.classList.add('open');
+      sfx.playDetent(0.45);
+    }
 
     function closeSupportModal() {
       supportBackdrop.classList.remove('open');
     }
 
-    supportBtn.addEventListener('click', () => {
-      supportConfigNote.classList.toggle('visible', isPlaceholderUrl(SUPPORT_URL) && isPlaceholderUrl(FEATURE_SUGGEST_URL));
-      supportBackdrop.classList.add('open');
-      sfx.playDetent(0.45);
+    supportBtn.addEventListener('click', openSupportModal);
+    document.getElementById('license-pill').addEventListener('click', openSupportModal);
+
+    autoAppBtn.addEventListener('click', () => {
+      state.autoSwitchEnabled = !state.autoSwitchEnabled;
+      state.lastConfigPushTs = performance.now();
+      sfx.playSwitch(state.autoSwitchEnabled);
+      autoAppBtn.textContent = state.autoSwitchEnabled ? 'Auto-App: ON' : 'Auto-App: OFF';
+      autoAppBtn.classList.toggle('active', state.autoSwitchEnabled);
+      if (state.online) {
+        pushConfig({ autoSwitchEnabled: state.autoSwitchEnabled });
+      }
+      setHoverInfo(
+        state.autoSwitchEnabled ? 'AUTO-APP ENABLED' : 'AUTO-APP PAUSED',
+        state.autoSwitchEnabled
+          ? 'Automatically switches to P6 GAMING in games and P2 CODING in editors (restores previous preset on Alt+Tab).'
+          : 'Foreground app auto-switching paused; stays on your chosen preset.'
+      );
     });
     supportCloseBtn.addEventListener('click', closeSupportModal);
     supportBackdrop.addEventListener('click', (e) => {
@@ -2176,6 +2211,11 @@
       connPill.classList.toggle('standby', isStandby);
       connLabel.textContent = !state.online ? 'SIMULATED' : (state.engineRunning ? 'ONLINE' : 'STOPPED');
       simTestBtn.classList.toggle('visible', !state.online);
+      autoAppBtn.textContent = state.autoSwitchEnabled ? 'Auto-App: ON' : 'Auto-App: OFF';
+      autoAppBtn.classList.toggle('active', state.autoSwitchEnabled);
+      autoAppBtn.title = state.autoRule
+        ? `Auto-switched: ${state.autoRule} (Ctrl+Alt+T toggles shield anytime)`
+        : 'Auto-switch: P1 for chat apps, P2 for editors, P6 GAMING for games (Ctrl+Alt+T toggles shield anytime)';
 
       if (!state.online) {
         licensePill.textContent = 'DEMO';
